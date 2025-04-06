@@ -51,7 +51,7 @@ SELECT nome, partido, votos FROM $Votacoes
 ```
 ### d. Para cada distrito indique qual o seu nome e a designação e número de votos do partido que nele teve melhor votação.
 ```sql
-CREATE VIEW VotosDistrito AS
+CREATE VIEW $VotosDistrito AS
     SELECT sum(votos) AS votos, v.partido, c.distrito
     FROM $Votacoes v
     INNER JOIN $Freguesias f ON v.freguesia = f.codigo
@@ -59,12 +59,13 @@ CREATE VIEW VotosDistrito AS
     INNER JOIN $Listas l ON l.distrito = c.distrito
     GROUP BY v.partido, c.distrito;
 
-SELECT votos, designacao, nome FROM VotosDistrito vd
+SELECT votos, designacao, nome FROM $VotosDistrito vd
     INNER JOIN (
-        SELECT max(votos) AS votosD, nome AS nomeD
-        FROM VotosDistrito GROUP BY nome)
-    ON vd.votos = votosd AND vd.nome = nomed
-    INNER JOIN $Partidos ON partido = sigla;
+        SELECT max(votos) AS votosD, distrito AS codeD
+        FROM $VotosDistrito GROUP BY distrito)
+    ON vd.votos = votosD AND vd.nome = codeD
+    INNER JOIN $Partidos ON partido = sigla
+    INNER JOIN $Distritos d ON d.codigo = codeD;
 ```
 
 ## 3. Negação.
@@ -72,7 +73,7 @@ SELECT votos, designacao, nome FROM VotosDistrito vd
 ```sql
 SELECT sigla FROM $Partidos
     WHERE sigla NOT IN (
-        SELECT partido FROM VotosDistrito vd
+        SELECT partido FROM $VotosDistrito vd
         INNER JOIN $Distritos d ON vd.distrito = d.codigo
         WHERE nome = 'Lisboa');	
 ```

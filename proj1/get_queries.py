@@ -15,7 +15,7 @@ QUERY_NAMES = (
     '5a', '5b',
 )
 
-QUERY_TABLE_LETTERS = ('X', 'Y', 'Z')
+QUERY_TABLE_LETTERS = ('X', 'Y', 'Z', '.')
 
 def print_usage(error_msg=None):
     if error_msg: print(f"[ERROR]: {error_msg}")
@@ -49,7 +49,7 @@ def main():
 
     queries = {
         name: raw if query_table_letter is None
-            else raw.replace('$', query_table_letter)
+            else raw.replace('$', query_table_letter if query_table_letter != '.' else '')
         for name, raw in zip(QUERY_NAMES, queries_raw)
     }
 
