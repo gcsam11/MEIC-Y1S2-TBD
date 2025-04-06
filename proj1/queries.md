@@ -63,7 +63,7 @@ SELECT votos, designacao, nome FROM $VotosDistrito vd
     INNER JOIN (
         SELECT max(votos) AS votosD, distrito AS codeD
         FROM $VotosDistrito GROUP BY distrito)
-    ON vd.votos = votosD AND vd.nome = codeD
+    ON vd.votos = votosD AND vd.distrito = codeD
     INNER JOIN $Partidos ON partido = sigla
     INNER JOIN $Distritos d ON d.codigo = codeD;
 ```
