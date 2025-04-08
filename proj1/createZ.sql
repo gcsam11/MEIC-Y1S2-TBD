@@ -66,7 +66,14 @@ CREATE TABLE ZParticipacoes (
 CREATE INDEX idx_votacoes_partido_votos ON ZVotacoes (partido, votos);
 CREATE INDEX idx_freguesias_codigo_concelho ON ZFreguesias (codigo, concelho);
 CREATE INDEX idx_concelhos_codigo_distrito ON ZConcelhos (codigo, distrito);
+CREATE INDEX idx_concelhos_codigo_nome ON ZConcelhos (codigo, nome);
 CREATE INDEX idx_distritos_codigo_nome ON ZDistritos (codigo, nome);
+
+--CREATE INDEX b_tree_idx_zcon_distrito ON ZConcelhos (distrito);
+--CREATE INDEX b_tree_idx_zvot_partido ON ZVotacoes (partido);
+
+--CREATE BITMAP INDEX bitmap_index_partido ON ZVotacoes(partido);
+--CREATE BITMAP INDEX bitmap_index_distrito ON ZConcelhos(distrito);
 
 -- Seed Z Tables
 INSERT INTO ZDistritos SELECT * FROM Distritos;
