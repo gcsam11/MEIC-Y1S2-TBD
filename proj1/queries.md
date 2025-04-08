@@ -51,7 +51,7 @@ SELECT nome, partido, votos FROM $Votacoes
 ```
 ### d. Para cada distrito indique qual o seu nome e a designação e número de votos do partido que nele teve melhor votação.
 ```sql
-CREATE VIEW $VotosDistrito AS
+CREATE VIEW $Votos_Distrito AS
     SELECT sum(votos) AS votos, v.partido, c.distrito
     FROM $Votacoes v
     INNER JOIN $Freguesias f ON v.freguesia = f.codigo
@@ -59,10 +59,10 @@ CREATE VIEW $VotosDistrito AS
     INNER JOIN $Listas l ON l.distrito = c.distrito
     GROUP BY v.partido, c.distrito;
 
-SELECT votos, designacao, nome FROM $VotosDistrito vd
+SELECT votos, designacao, nome FROM $Votos_Distrito vd
     INNER JOIN (
         SELECT max(votos) AS votosD, distrito AS codeD
-        FROM $VotosDistrito GROUP BY distrito)
+        FROM $Votos_Distrito GROUP BY distrito)
     ON vd.votos = votosD AND vd.distrito = codeD
     INNER JOIN $Partidos ON partido = sigla
     INNER JOIN $Distritos d ON d.codigo = codeD;
@@ -73,7 +73,7 @@ SELECT votos, designacao, nome FROM $VotosDistrito vd
 ```sql
 SELECT sigla FROM $Partidos
     WHERE sigla NOT IN (
-        SELECT partido FROM $VotosDistrito vd
+        SELECT partido FROM $Votos_Distrito vd
         INNER JOIN $Distritos d ON vd.distrito = d.codigo
         WHERE nome = 'Lisboa');	
 ```
@@ -82,6 +82,8 @@ SELECT sigla FROM $Partidos
 ### A pergunta “Houve algum partido a vencer em todos as freguesias de um concelho do distrito do Porto? Indique código do concelho e sigla do partido.” é de natureza universal. Compare do ponto de vista temporal e de plano de execução as estratégias da dupla negação e da contagem em três situações diferentes (só no contexto Z):
 
 ### a. Sem vista para calcular o vencedor em cada freguesia.
+
+#### Dupla Negação
 ```sql
 SELECT concelho, partido FROM ZDistritos d
     INNER JOIN ZConcelhos c ON d.codigo = c.distrito INNER JOIN (
@@ -105,7 +107,36 @@ SELECT concelho, partido FROM ZDistritos d
     WHERE d.nome = 'Porto';
 ```
 
+#### Contagem
+```sql
+SELECT concelho, partido FROM ZDistritos d
+    INNER JOIN ZConcelhos c ON d.codigo = c.distrito INNER JOIN (
+    SELECT f.concelho, v.partido FROM ZFreguesias f INNER JOIN (
+        SELECT a.freguesia, a.partido FROM ZVotacoes a INNER JOIN (
+            SELECT freguesia, max(votos) AS votos
+            FROM ZVotacoes GROUP BY freguesia) b
+        ON a.freguesia = b.freguesia AND a.votos = b.votos) v
+        ON f.codigo = v.freguesia
+        WHERE EXISTS ( SELECT * FROM
+            (SELECT count(*) AS total FROM ZFreguesias b WHERE f.concelho = b.concelho)
+            INNER JOIN (
+                SELECT count(*) AS fregs FROM ZFreguesias fr INNER JOIN (
+                    SELECT a.freguesia, a.partido FROM ZVotacoes a INNER JOIN (
+                        SELECT freguesia, max(votos) AS votos
+                        FROM ZVotacoes GROUP BY freguesia) b
+                    ON a.freguesia = b.freguesia AND a.votos = b.votos
+                    WHERE a.partido = v.partido) vt
+                ON fr.codigo = vt.freguesia
+                WHERE f.concelho = fr.concelho)
+            ON total = fregs)
+        GROUP BY f.concelho, v.partido)
+    ON c.codigo = concelho
+    WHERE d.nome = 'Porto';
+```
+
 ### b. Com vista.
+
+#### Dupla Negação
 ```sql
 DROP VIEW VencedorFreguesia;
 CREATE VIEW VencedorFreguesia AS
@@ -128,10 +159,10 @@ SELECT concelho, partido FROM ZDistritos d
     WHERE d.nome = 'Porto';
 ```
 
-### c. Com vista materializada (eventualmente com índices).
+#### Contagem
 ```sql
-DROP MATERIALIZED VIEW VencedorFreguesia;
-CREATE MATERIALIZED VIEW VencedorFreguesia AS
+DROP VIEW VencedorFreguesia;
+CREATE VIEW VencedorFreguesia AS
     SELECT f.concelho, v.freguesia, v.partido FROM ZFreguesias f
         INNER JOIN (
         SELECT a.freguesia, a.partido FROM ZVotacoes a INNER JOIN (
@@ -143,9 +174,61 @@ CREATE MATERIALIZED VIEW VencedorFreguesia AS
 SELECT concelho, partido FROM ZDistritos d
     INNER JOIN ZConcelhos c ON d.codigo = c.distrito INNER JOIN (
     SELECT concelho, partido FROM VencedorFreguesia a
+        WHERE EXISTS ( SELECT * FROM
+            (SELECT count(*) AS total FROM ZFreguesias b WHERE a.concelho = b.concelho)
+            INNER JOIN (SELECT count(*) AS fregs FROM VencedorFreguesia b
+                WHERE a.concelho = b.concelho AND a.partido = b.partido)
+            ON total = fregs)
+        GROUP BY a.concelho, a.partido)
+    ON c.codigo = concelho
+    WHERE d.nome = 'Porto';
+```
+
+### c. Com vista materializada (eventualmente com índices).
+
+#### Dupla Negação
+```sql
+DROP MATERIALIZED VIEW VencedorFreguesiaMat;
+CREATE MATERIALIZED VIEW VencedorFreguesiaMat AS
+    SELECT f.concelho, v.freguesia, v.partido FROM ZFreguesias f
+        INNER JOIN (
+        SELECT a.freguesia, a.partido FROM ZVotacoes a INNER JOIN (
+            SELECT freguesia, max(votos) AS votos
+            FROM ZVotacoes GROUP BY freguesia) b
+        ON a.freguesia = b.freguesia AND a.votos = b.votos) v
+    ON f.codigo = v.freguesia;
+
+SELECT concelho, partido FROM ZDistritos d
+    INNER JOIN ZConcelhos c ON d.codigo = c.distrito INNER JOIN (
+    SELECT concelho, partido FROM VencedorFreguesiaMat a
         WHERE NOT EXISTS (
-            SELECT * FROM VencedorFreguesia b
+            SELECT * FROM VencedorFreguesiaMat b
             WHERE a.concelho = b.concelho AND a.partido <> b.partido)
+        GROUP BY a.concelho, a.partido)
+    ON c.codigo = concelho
+    WHERE d.nome = 'Porto';
+```
+
+#### Contagem
+```sql
+DROP MATERIALIZED VIEW VencedorFreguesiaMat;
+CREATE MATERIALIZED VIEW VencedorFreguesiaMat AS
+    SELECT f.concelho, v.freguesia, v.partido FROM ZFreguesias f
+        INNER JOIN (
+        SELECT a.freguesia, a.partido FROM ZVotacoes a INNER JOIN (
+            SELECT freguesia, max(votos) AS votos
+            FROM ZVotacoes GROUP BY freguesia) b
+        ON a.freguesia = b.freguesia AND a.votos = b.votos) v
+    ON f.codigo = v.freguesia;
+
+SELECT concelho, partido FROM ZDistritos d
+    INNER JOIN ZConcelhos c ON d.codigo = c.distrito INNER JOIN (
+    SELECT concelho, partido FROM VencedorFreguesiaMat a
+        WHERE EXISTS ( SELECT * FROM
+            (SELECT count(*) AS total FROM ZFreguesias b WHERE a.concelho = b.concelho)
+            INNER JOIN (SELECT count(*) AS fregs FROM VencedorFreguesiaMat b
+                WHERE a.concelho = b.concelho AND a.partido = b.partido)
+            ON total = fregs)
         GROUP BY a.concelho, a.partido)
     ON c.codigo = concelho
     WHERE d.nome = 'Porto';
